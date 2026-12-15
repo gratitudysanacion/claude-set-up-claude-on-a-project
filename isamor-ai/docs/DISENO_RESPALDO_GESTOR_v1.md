@@ -93,3 +93,16 @@ Retención (14 copias), destino de la copia externa, y aprobar la exclusión de 
 | Ensayo real en pruebas | Respaldo de 1 clienta verificado (600 en carpeta 700); ensayo de restauración; restauración aplicada sobre una base de práctica |
 | Error hallado en el ensayo | Dos restauraciones en el mismo segundo chocaban en el nombre de la copia previa (`VACUUM INTO` no sobrescribe). Se falló sin tocar la base. Corregido en la Entrega 16b con prueba |
 | Pendiente para producción | Línea `--exclude='gestor.db*'` en `respaldo-yanbal.sh` (con copia previa), cron `10 8 * * *` con `/opt/node22/bin/node` hacia `/opt/respaldos-yanbal/gestor/`, copiar los scripts por `actualizar.sh`, copia externa semanal, limpieza de las carpetas de práctica de pruebas |
+
+## 10. Aviso de respaldo atrasado en la pantalla de administración (15 dic 2026; en pruebas, NO en producción)
+
+| Elemento | Detalle |
+|---|---|
+| Qué hace | Si el último respaldo del Gestor tiene **más de 26 horas** (24 h del cron diario + 2 h de margen), el módulo **Usuarios** (solo administradoras) muestra un aviso de atención. Con respaldo reciente muestra una línea informativa. |
+| Cómo lo sabe | `src/estado-respaldo.js` lee **solo los nombres** de `gestor-AAAAMMDD-HHMMSS.db` (hora UTC) en la carpeta de respaldos. No abre las bases, no lee datos personales ni la llave, no escribe, no envía correo y no usa credenciales nuevas. |
+| API | `GET /api/admin/respaldo` (sesión y rol de administradora; 403 para otras). Devuelve nivel, fecha de la última copia, horas, umbral y número de copias; **nunca rutas ni nombres de archivo**. |
+| Niveles | `ok`; `atrasado` (alerta); `sin_copias` (alerta); `ilegible` (alerta: carpeta configurada que no se puede leer, o copia con fecha futura por reloj desfasado); `no_configurado` (sin alerta: la carpeta por defecto no existe, p. ej. ambiente de pruebas). |
+| Configuración (opcional) | Carpeta por defecto `/opt/respaldos-yanbal/gestor`. Variables opcionales `RESPALDO_GESTOR_DIR` (si se fija, una carpeta inexistente **sí alarma**) y `RESPALDO_UMBRAL_HORAS`. Con la instalación normal no hace falta tocar el `.env`. |
+| Límite honesto | Detecta que **no aparece una copia nueva**; no prueba que la copia se pueda restaurar (eso lo hace `restaurar-gestor.js`) ni avisa fuera de la pantalla: la administradora debe abrir el módulo Usuarios. Si el servidor entero cae, tampoco hay aviso. |
+| Pruebas | 17 automáticas nuevas (`estado-respaldo.test.js` y 2 de la API) y `verificacion/e2e-respaldo.js` en Chromium. 7 de 7 roturas intencionales detectadas. |
+| Reversión (cuando se despliegue) | Es solo código de lectura: volver a la versión anterior con `deploy/revertir-actualizacion.sh` (respaldo previo de `actualizar.sh`). No cambia datos, `.env`, cron ni scripts de respaldo. |

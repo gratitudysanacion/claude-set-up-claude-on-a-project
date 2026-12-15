@@ -74,6 +74,31 @@
   }
   const modulosMarcados = contenedor => [...contenedor.querySelectorAll('.us-modulos input:checked')].map(i => i.value);
 
+  // ---------- Aviso de respaldo del Gestor ----------
+  // Solo informa; si la consulta falla no molesta ni bloquea la pantalla (la lista de usuarios es lo principal).
+  function textoRespaldo(r) {
+    const cuando = r.ultima ? fechaHora(r.ultima) : '';
+    switch (r.nivel) {
+      case 'ok': return { tipo: 'ok', texto: `Último respaldo del Gestor: ${cuando} (hace ${r.horas} h).` };
+      case 'atrasado': return { tipo: 'error', texto: `Atención: el último respaldo del Gestor es del ${cuando}, hace ${r.horas} horas (el límite es ${r.umbral_horas} h). Revisa el respaldo diario del servidor.` };
+      case 'sin_copias': return { tipo: 'error', texto: 'Atención: no hay ningún respaldo del Gestor en la carpeta de respaldos. Revisa el respaldo diario del servidor.' };
+      case 'ilegible': return { tipo: 'error', texto: 'Atención: no se pudo comprobar el respaldo del Gestor (carpeta ilegible o reloj del servidor desfasado). Revisa el servidor.' };
+      default: return null; // no configurado: sin ruido
+    }
+  }
+
+  async function cargarRespaldo() {
+    const caja = areaUsuarios.querySelector('#us-respaldo');
+    if (!caja) return;
+    let r;
+    try { r = await llamar('/api/admin/respaldo'); } catch { return; }
+    if (r.estado === 401) { S.alSesionVencida(); return; }
+    const info = r.estado === 200 && r.datos && r.datos.respaldo ? textoRespaldo(r.datos.respaldo) : null;
+    caja.textContent = info ? info.texto : '';
+    caja.className = `us-mensaje ${info ? info.tipo : ''}`.trim();
+    mostrarNodo(caja, !!info);
+  }
+
   // ---------- Lista de usuarios ----------
   async function cargar() {
     const r = await llamar('/api/admin/usuarios');
@@ -198,6 +223,7 @@
 
   function armarUsuarios() {
     areaUsuarios.replaceChildren(
+      el('div', { id: 'us-respaldo', clase: 'us-mensaje hidden', role: 'status' }),
       el('div', { id: 'us-mensaje', clase: 'us-mensaje hidden', role: 'status' }),
       el('section', { clase: 'us-seccion' }, el('h3', { texto: 'Usuarios' }), el('div', { id: 'us-lista', 'aria-live': 'polite' })),
       el('section', { id: 'us-panel', clase: 'us-seccion us-panel hidden', 'aria-live': 'polite' }),
@@ -207,7 +233,7 @@
   async function abrir({ usuario, alSesionVencida }) {
     S.usuario = usuario; S.alSesionVencida = alSesionVencida || (() => {}); S.abierto = 'usuarios';
     armarUsuarios();
-    await cargar();
+    await Promise.all([cargar(), cargarRespaldo()]);
   }
 
   // ---------- Cambio de la propia clave ----------

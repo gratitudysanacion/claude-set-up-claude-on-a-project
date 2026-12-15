@@ -21,7 +21,7 @@ test.before(() => {
 });
 test.after(() => fs.rmSync(publicDir, { recursive: true, force: true }));
 
-async function conServidor(prueba, { atender } = {}) {
+async function conServidor(prueba, { atender, estadoRespaldo } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-datos-'));
   const ruta = path.join(dir, 'usuarios.json');
   const reg = await crearRegistroUsuario(CLAVE);
@@ -31,7 +31,7 @@ async function conServidor(prueba, { atender } = {}) {
   const auth = crearAuth({ usuarios, guardar: crearGuardado(ruta, resto) });
   const servidor = crearServidor({
     auth, limites: crearLimites({ porMinuto: 50 }), catalogo: crearCatalogo({ productos, campana, hoy: () => '2026-10-27' }),
-    responderes: { sales: atender || (async () => ({ respuesta: 'hola', advertencias: [], uso: {} })) }, publicDir, log: d => registros.push(d)
+    responderes: { sales: atender || (async () => ({ respuesta: 'hola', advertencias: [], uso: {} })) }, publicDir, estadoRespaldo, log: d => registros.push(d)
   });
   await new Promise(r => servidor.listen(0, '127.0.0.1', r));
   const puerto = servidor.address().port;
@@ -165,5 +165,39 @@ test('cambiar la propia clave comparte el límite de intentos del inicio de sesi
     const bloqueado = await llamar({ metodo: 'POST', ruta: '/api/cuenta/clave', cuerpo: { actual: CLAVE, nueva: 'definitiva-67890' }, cookie: ana, ip: '5.5.5.5' });
     assert.equal(bloqueado.estado, 429);
     assert.ok(Number(bloqueado.cabeceras['retry-after']) > 0);
+  });
+});
+
+// ---- Aviso de respaldo del Gestor (solo administradora) ----
+test('admin API: /api/admin/respaldo exige administradora y entrega el estado sin rutas', async () => {
+  const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-respaldos-'));
+  fs.writeFileSync(path.join(carpeta, 'gestor-20261201-080000.db'), 'x');
+  const { crearEstadoRespaldo } = require('../src/estado-respaldo');
+  const estadoRespaldo = crearEstadoRespaldo({ carpeta, ahora: () => Date.parse('2026-12-15T12:00:00Z') });
+  try {
+    await conServidor(async ({ llamar, entrar }) => {
+      assert.equal((await llamar({ ruta: '/api/admin/respaldo' })).estado, 401);
+      const ana = (await entrar('ana')).cookie;
+      const prohibido = await llamar({ ruta: '/api/admin/respaldo', cookie: ana });
+      assert.equal(prohibido.estado, 403);
+      assert.ok(!prohibido.texto.includes('atrasado'));
+      const jefa = (await entrar('jefa')).cookie;
+      const r = await llamar({ ruta: '/api/admin/respaldo', cookie: jefa });
+      assert.equal(r.estado, 200);
+      assert.equal(r.json.respaldo.alerta, true);
+      assert.equal(r.json.respaldo.nivel, 'atrasado');
+      assert.ok(!r.texto.includes(carpeta));
+      assert.equal((await llamar({ metodo: 'POST', ruta: '/api/admin/respaldo', cookie: jefa, cuerpo: {} })).estado, 404);
+    }, { estadoRespaldo });
+  } finally { fs.rmSync(carpeta, { recursive: true, force: true }); }
+});
+
+test('admin API: sin módulo de respaldo configurado responde "no_configurado"', async () => {
+  await conServidor(async ({ llamar, entrar }) => {
+    const jefa = (await entrar('jefa')).cookie;
+    const r = await llamar({ ruta: '/api/admin/respaldo', cookie: jefa });
+    assert.equal(r.estado, 200);
+    assert.equal(r.json.respaldo.nivel, 'no_configurado');
+    assert.equal(r.json.respaldo.alerta, false);
   });
 });

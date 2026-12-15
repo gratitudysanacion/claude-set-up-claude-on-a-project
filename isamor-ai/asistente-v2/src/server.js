@@ -6,6 +6,7 @@ const path = require('node:path');
 const { MODULOS_VALIDOS } = require('./auth');
 const { crearLimites: crearLimitesDeUso } = require('./limites');
 const { validarSolicitud } = require('./redaccion');
+const { crearEstadoRespaldo, crearNoConfigurado, CARPETA_RESPALDO_POR_DEFECTO } = require('./estado-respaldo');
 
 const VERSION = '2.0.0-dev';
 const MAX_LOGIN_BYTES = 4096;
@@ -122,7 +123,7 @@ function origenPermitido(req) {
 // `responder` atiende el módulo comercial (compatibilidad); `responderes` es un mapa módulo -> responder.
 function crearServidor({
   auth, limites, catalogo, responder = null, responderes = {}, gestor = null, gestorMeta = null, publicDir,
-  redactor = null, gasto = null, limitesRedaccion = crearLimitesDeUso({ porMinuto: 6, porDia: 30 }),
+  redactor = null, gasto = null, estadoRespaldo = null, limitesRedaccion = crearLimitesDeUso({ porMinuto: 6, porDia: 30 }),
   log = datos => console.log(JSON.stringify(datos)), ahora = () => Date.now()
 }) {
   const limpieza = setInterval(() => auth.limpiar(), 10 * 60 * 1000);
@@ -174,6 +175,7 @@ function crearServidor({
     const metodo = req.method;
     try {
       if (partes[0] === 'gasto' && partes.length === 1 && metodo === 'GET') return enviarJson(res, 200, { gasto: gasto ? gasto.estado() : null });
+      if (partes[0] === 'respaldo' && partes.length === 1 && metodo === 'GET') return enviarJson(res, 200, { respaldo: estadoRespaldo ? estadoRespaldo.estado() : crearNoConfigurado() });
       if (partes[0] === 'usuarios' && partes.length === 1 && metodo === 'GET') return enviarJson(res, 200, { usuarios: auth.listarUsuarios() });
       if (partes[0] === 'usuarios' && partes.length === 1 && metodo === 'POST') {
         const c = await leerJson(req, MAX_USUARIOS_BYTES);
@@ -530,7 +532,10 @@ function arrancar() {
       porDia: Number(process.env.LIMITE_DIA) || 200
     }),
     catalogo, responder, responderes, gestor, gestorMeta, publicDir: path.join(raiz, 'public'),
-    redactor, gasto,
+    redactor, gasto, estadoRespaldo: crearEstadoRespaldo({
+      carpeta: process.env.RESPALDO_GESTOR_DIR || CARPETA_RESPALDO_POR_DEFECTO, configuradaExplicita: !!process.env.RESPALDO_GESTOR_DIR,
+      umbralHoras: Number(process.env.RESPALDO_UMBRAL_HORAS) > 0 ? Number(process.env.RESPALDO_UMBRAL_HORAS) : undefined
+    }),
     limitesRedaccion: crearLimites({ porMinuto: 6, porDia: Number(process.env.LIMITE_REDACCION_DIA) || 30 })
   });
 

@@ -1,26 +1,38 @@
-# COMPROBACION DE SOLO LECTURA: campana vigente (C12) y respaldo del Gestor
+# COMPROBACION DE SOLO LECTURA: que campana tiene cargada el asistente (actual y programada) y si coincide con C13
 # VENTANA: terminal del SERVIDOR (el simbolo del sistema empieza por root@srv...). NO en PowerShell del PC.
-# Este archivo tiene SOLO comandos y comentarios #. No modifica nada, no lee .env, no imprime claves ni datos de clientas.
+# Solo comandos y comentarios #. No modifica nada, no lee .env, no imprime claves ni datos de clientas.
 # Pega todo de una vez y devuelveme la salida completa.
 
 # 1. Fecha del servidor (UTC) y hora de Colombia
 date -u
 TZ=America/Bogota date
 
-# 2. Lo que el asistente dice HOY de la campana (ruta publica, sin claves): fecha, campana, aviso y total de productos
+# 2. Lo que el asistente dice HOY (ruta publica sin claves): campana vigente, aviso y total de productos
 curl -s http://127.0.0.1:3080/api/estado; echo
 
-# 3. Campana registrada en el archivo (nombre y fechas; no contiene secretos)
+# 3. CAMPANA ACTUAL registrada: nombre y fechas de vigencia (no contiene secretos)
+echo "--- campana ACTUAL (campana.json) ---"
 cat /opt/yanbal-assistant/data/campana.json
 
-# 4. Archivos de campana y catalogo: nombre, tamano, permisos y fecha (solo listado, sin contenido)
+# 4. CAMPANA PROGRAMADA (si existe): nombre y fechas
+echo "--- campana PROGRAMADA (campana_siguiente.json) ---"
+cat /opt/yanbal-assistant/data/campana_siguiente.json 2>/dev/null || echo "No hay campana programada"
+
+# 5. Coincidencia con C13 (SI/NO), en la actual y en la programada
+grep -q "C13" /opt/yanbal-assistant/data/campana.json && echo "ACTUAL: SI menciona C13" || echo "ACTUAL: NO es C13"
+grep -q "C13" /opt/yanbal-assistant/data/campana_siguiente.json 2>/dev/null && echo "PROGRAMADA: SI menciona C13" || echo "PROGRAMADA: no hay C13 programada"
+
+# 6. Archivos de campana y catalogo: nombre, tamano, permisos y fecha (sin contenido)
 ls -la --time-style=long-iso /opt/yanbal-assistant/data | grep -E "campana|catalogo_lectura"
 
-# 5. Historial de campanas anteriores (solo nombres de carpeta)
+# 7. Historial de campanas anteriores (solo nombres de carpeta)
 ls -1 /opt/yanbal-assistant/data/campanas-anteriores
 
-# 6. Estado del proceso (tabla sin variables de entorno)
+# 8. Ultima linea de arranque sobre campana programada en el registro de PM2 (solo esa linea)
+grep -h "Campa" /root/.pm2/logs/yanbal-assistant-out.log 2>/dev/null | tail -3
+
+# 9. Estado del proceso (tabla sin variables de entorno)
 pm2 status
 
-# 7. Ultimos respaldos del Gestor (solo nombres y fechas): util para la futura alerta de 26 horas
+# 10. Ultimos respaldos del Gestor (solo nombres y fechas): comprueba la carpeta que lee la futura alerta de 26 horas
 ls -la --time-style=long-iso /opt/respaldos-yanbal/gestor | tail -4

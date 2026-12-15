@@ -1,0 +1,26 @@
+# COMPROBACION DE SOLO LECTURA: campana vigente (C12) y respaldo del Gestor
+# VENTANA: terminal del SERVIDOR (el simbolo del sistema empieza por root@srv...). NO en PowerShell del PC.
+# Este archivo tiene SOLO comandos y comentarios #. No modifica nada, no lee .env, no imprime claves ni datos de clientas.
+# Pega todo de una vez y devuelveme la salida completa.
+
+# 1. Fecha del servidor (UTC) y hora de Colombia
+date -u
+TZ=America/Bogota date
+
+# 2. Lo que el asistente dice HOY de la campana (ruta publica, sin claves): fecha, campana, aviso y total de productos
+curl -s http://127.0.0.1:3080/api/estado; echo
+
+# 3. Campana registrada en el archivo (nombre y fechas; no contiene secretos)
+cat /opt/yanbal-assistant/data/campana.json
+
+# 4. Archivos de campana y catalogo: nombre, tamano, permisos y fecha (solo listado, sin contenido)
+ls -la --time-style=long-iso /opt/yanbal-assistant/data | grep -E "campana|catalogo_lectura"
+
+# 5. Historial de campanas anteriores (solo nombres de carpeta)
+ls -1 /opt/yanbal-assistant/data/campanas-anteriores
+
+# 6. Estado del proceso (tabla sin variables de entorno)
+pm2 status
+
+# 7. Ultimos respaldos del Gestor (solo nombres y fechas): util para la futura alerta de 26 horas
+ls -la --time-style=long-iso /opt/respaldos-yanbal/gestor | tail -4

@@ -1,0 +1,17 @@
+# REVERSION DE LA CARGA DEL C13. NO se pega junto con otros comandos (regla 8). SOLO si la carga salio mal y se decidio revertir.
+# VENTANA: terminal del SERVIDOR (root@srv...). Deja la campana anterior (C12, vencida) como estaba antes de la carga.
+# Que cambia: SOLO /opt/yanbal-assistant/data/campana.json y catalogo_lectura.json, restaurados desde el respaldo con huellas; reinicia el asistente.
+
+# R1. Ver los respaldos disponibles (solo lectura) y elegir el mas reciente (nombre c13-antes-AAAAMMDD-HHMMSS)
+ls -dt /root/respaldos-manuales/c13-antes-*
+
+# R2. Poner el nombre ELEGIDO en la variable (si queda el texto REEMPLAZAR, el resto no hace nada)
+RESP=/root/respaldos-manuales/c13-antes-REEMPLAZAR_POR_LA_CARPETA
+
+# R3. Verificar huellas del respaldo, restaurar los dos archivos, dejarlos en 600 y reiniciar (una sola cadena: se corta si algo falla)
+[ -d "$RESP" ] && ( cd "$RESP" && sha256sum -c SHA256SUMS ) && cp -p "$RESP/campana.json" "$RESP/catalogo_lectura.json" /opt/yanbal-assistant/data/ && chmod 600 /opt/yanbal-assistant/data/campana.json /opt/yanbal-assistant/data/catalogo_lectura.json && pm2 restart yanbal-assistant
+
+# R4. Comprobar que volvio la campana anterior
+cat /opt/yanbal-assistant/data/campana.json
+curl -s http://127.0.0.1:3080/api/estado
+pm2 status

@@ -1,0 +1,24 @@
+# SOLO COMANDOS Y COMENTARIOS #. VENTANA: PowerShell del PC (el simbolo del sistema empieza por PS C:\Users\...>). NO en el servidor.
+# Antes de pegar: guarda la carpeta entrega-c13 completa en Descargas y deja el Excel del C13 tambien en Descargas.
+# EDITA la linea de $SERVIDOR con la IP REAL del servidor (la misma de tu tunel SSH). Si queda el texto de ejemplo, no se conecta (es inofensivo).
+$SERVIDOR = "root@PON_AQUI_LA_IP_REAL"
+$LLAVE = "$env:USERPROFILE\.ssh\isamor_ed25519"
+$CARPETA = "$env:USERPROFILE\Downloads\entrega-c13"
+$EXCEL = "$env:USERPROFILE\Downloads\Catalogo_Yanbal_C13_2026_Precios.xlsx"
+
+# 1. Huella del Excel en el PC: debe empezar por A7A68D0A (PowerShell la muestra en mayusculas)
+Get-FileHash $EXCEL -Algorithm SHA256
+
+# 2. Huellas de los otros archivos: deben coincidir con las del LEEME (B5064088... y 9B1B18FA...)
+Get-FileHash "$CARPETA\xlsx-a-consolidado.js" -Algorithm SHA256
+Get-FileHash "$CARPETA\c13-correcciones.json" -Algorithm SHA256
+
+# 3. Crear la carpeta de entrada en el servidor (es nueva; no toca produccion)
+ssh -i $LLAVE $SERVIDOR "mkdir -p /root/c13-entrada"
+
+# 4. Subir los 5 archivos (el Excel va con su nombre original)
+scp -i $LLAVE $EXCEL "${SERVIDOR}:/root/c13-entrada/"
+scp -i $LLAVE "$CARPETA\xlsx-a-consolidado.js" "${SERVIDOR}:/root/c13-entrada/"
+scp -i $LLAVE "$CARPETA\c13-correcciones.json" "${SERVIDOR}:/root/c13-entrada/"
+scp -i $LLAVE "$CARPETA\c13-paso1-ensayo.sh" "${SERVIDOR}:/root/c13-entrada/"
+scp -i $LLAVE "$CARPETA\c13-paso2-cargar.sh" "${SERVIDOR}:/root/c13-entrada/"

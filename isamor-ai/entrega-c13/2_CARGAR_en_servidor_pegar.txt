@@ -1,0 +1,6 @@
+# SOLO COMANDOS Y COMENTARIOS #. VENTANA: terminal del SERVIDOR (root@srv...). NO en PowerShell.
+# CAMBIA PRODUCCION. NO PEGAR hasta que (a) el paso 1 haya terminado con "PASO 1 OK" y (b) Cris haya escrito en el chat la frase exacta de autorizacion.
+# Despues de autorizar, reemplaza ESCRIBE_AQUI_LA_FRASE_EXACTA por la misma frase, entre comillas, tal cual la escribio Cris.
+# El script la compara y se detiene si no es identica. Hace: repite las comprobaciones, respaldo previo con huellas, carga --modo reemplazar --aplicar,
+# reinicio de yanbal-assistant (sin --update-env) y verificacion. Los comandos de reversion se entregaron en un mensaje aparte.
+bash /root/c13-entrada/c13-paso2-cargar.sh "ESCRIBE_AQUI_LA_FRASE_EXACTA"

@@ -1,0 +1,10 @@
+# SOLO COMANDOS Y COMENTARIOS #. VENTANA: terminal del SERVIDOR (el simbolo del sistema empieza por root@srv...). NO en PowerShell.
+# NO CAMBIA PRODUCCION: verifica huellas, convierte el Excel en /root/c13-entrada y hace el ENSAYO de carga (sin --aplicar).
+# Se detiene solo ("ALTO: ...") ante cualquier diferencia. Si pasa, termina con "PASO 1 OK".
+# Resultado esperado del ensayo: 496 productos, 0 anomalias y promocion_no_coincide = 1 (el neceser 60127; es normal con el codigo actual).
+
+# 1. Comprobar que los 5 archivos subidos estan
+ls -la /root/c13-entrada
+
+# 2. Paso 1
+bash /root/c13-entrada/c13-paso1-ensayo.sh

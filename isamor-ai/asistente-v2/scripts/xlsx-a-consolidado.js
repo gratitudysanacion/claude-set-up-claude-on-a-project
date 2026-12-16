@@ -168,7 +168,24 @@ function aplicarCorrecciones(productos, correcciones) {
   return { productos: salida, corregidos, omitidos };
 }
 
-function convertir(hojas, { permitirRevisar = false, aprobar = [], correcciones } = {}) {
+// Las correcciones "filaN" (N = número de fila del Excel, el encabezado es la 1) solo admiten { "omitir": true } y solo valen para
+// filas de la hoja Productos SIN código (no tienen id donde engancharse). Se separan de las correcciones por id.
+function separarCorreccionesDeFila(correcciones) {
+  if (!correcciones || typeof correcciones !== 'object' || Array.isArray(correcciones)) return { porId: correcciones, filas: new Map() };
+  const porId = {}, filas = new Map();
+  for (const [k, v] of Object.entries(correcciones)) {
+    const m = /^fila(\d+)$/.exec(k);
+    if (!m) { porId[k] = v; continue; }
+    if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length !== 1 || v.omitir !== true) throw new ErrorXlsx(`Correcciones no válidas:\n  - ${k}: solo admite { "omitir": true }`);
+    filas.set(Number(m[1]), false);
+  }
+  return { porId, filas };
+}
+
+function convertir(hojas, { permitirRevisar = false, aprobar = [], correcciones: correccionesCrudas } = {}) {
+  const { porId: correcciones, filas: filasOmitir } = separarCorreccionesDeFila(correccionesCrudas);
+  const erroresFila = [];
+  let omitidasPorFila = 0;
   const aprobados = new Set(aprobar.map(c => String(c).trim()).filter(Boolean));
   const hp = hojas.Productos, hs = hojas['Sin precio'];
   if (!hp) throw new ErrorXlsx('Falta la hoja "Productos".');
@@ -197,12 +214,23 @@ function convertir(hojas, { permitirRevisar = false, aprobar = [], correcciones 
     const fila = i + 1;
     const nombre = texto(f[cp.nombre]);
     const codigo = texto(f[cp.codigo]).replace(/\.0+$/, '');
-    const oferta = entero(f[cp.oferta]), normal = entero(f[cp.normal]);
+    let oferta = entero(f[cp.oferta]), normal = entero(f[cp.normal]);
     const pagina = entero(f[cp.pagina]);
     const estadoExcel = texto(f[cp.estado]);
+    if (filasOmitir.has(fila)) {
+      if (codigo === '') { filasOmitir.set(fila, true); omitidasPorFila++; continue; }
+      erroresFila.push(`fila${fila}: la fila tiene código (${codigo}); solo se pueden omitir así las filas sin código (usa "p${codigo}")`);
+    }
     if (!nombre) { problemas.push(`Productos, fila ${fila}: sin nombre.`); continue; }
     if (!/^\d{1,8}$/.test(codigo)) { problemas.push(`Productos, fila ${fila}: código no válido o vacío.`); continue; }
     if (Number.isNaN(oferta) || Number.isNaN(normal)) { problemas.push(`Productos, fila ${fila} (cód. ${codigo}): precio no numérico.`); continue; }
+    // Una corrección comprobada contra el PDF puede dar precio a una fila que el Excel trae "sin ningún precio" (el id es pCODIGO).
+    const rescate = oferta === null && normal === null && correcciones && !Array.isArray(correcciones) && typeof correcciones === 'object' ? correcciones[`p${codigo}`] : null;
+    const precioValidoCorr = v => Number.isInteger(v) && v > 0;
+    if (rescate && typeof rescate === 'object' && (precioValidoCorr(rescate.precio_oferta) || precioValidoCorr(rescate.precio_normal))) {
+      if (precioValidoCorr(rescate.precio_oferta)) oferta = rescate.precio_oferta;
+      if (precioValidoCorr(rescate.precio_normal)) normal = rescate.precio_normal;
+    }
     if (oferta === null && normal === null) { problemas.push(`Productos, fila ${fila} (cód. ${codigo}): sin ningún precio; debería estar en la hoja "Sin precio".`); continue; }
     if (oferta !== null && normal !== null && oferta > normal) problemas.push(`Productos, fila ${fila} (cód. ${codigo}): la oferta supera al precio normal.`);
     if (/^revisar/i.test(estadoExcel)) { resumen.revisar++; revisar.push(codigo); }
@@ -239,6 +267,8 @@ function convertir(hojas, { permitirRevisar = false, aprobar = [], correcciones 
     resumen.sin_precio++;
   }
 
+  for (const [fila, usada] of filasOmitir) if (!usada && !erroresFila.some(e => e.startsWith(`fila${fila}:`))) erroresFila.push(`fila${fila}: esa fila no existe en la hoja Productos`);
+  if (erroresFila.length) throw new ErrorXlsx(`Correcciones no válidas:\n  - ${erroresFila.join('\n  - ')}`);
   if (!productos.length) throw new ErrorXlsx('El Excel no contiene productos.');
   const sobrantes = [...aprobados].filter(c => !revisar.includes(c));
   if (sobrantes.length) throw new ErrorXlsx(`Los códigos que pasaste a --aprobar no están en estado "Revisar" en este Excel: ${sobrantes.join(', ')}. Revisa que no haya un error de tecleo.`);
@@ -249,7 +279,7 @@ function convertir(hojas, { permitirRevisar = false, aprobar = [], correcciones 
   if (problemas.length) throw new ErrorXlsx(`Se encontraron ${problemas.length} problema(s):\n  - ${problemas.slice(0, 20).join('\n  - ')}${problemas.length > 20 ? '\n  - …' : ''}`);
   const corr = aplicarCorrecciones(productos, correcciones);
   if (!corr.productos.length) throw new ErrorXlsx('Tras aplicar las correcciones no queda ningún producto.');
-  return { datos: { version: 1, moneda: 'COP', productos: corr.productos, historial: [] }, resumen: { total: corr.productos.length, ...resumen, corregidos: corr.corregidos, omitidos: corr.omitidos } };
+  return { datos: { version: 1, moneda: 'COP', productos: corr.productos, historial: [] }, resumen: { total: corr.productos.length, ...resumen, corregidos: corr.corregidos, omitidos: corr.omitidos + omitidasPorFila } };
 }
 
 // ---------- Línea de comandos ----------

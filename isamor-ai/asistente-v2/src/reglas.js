@@ -5,6 +5,8 @@
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const RE_IMPORTE = /\$\s?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?/g;
 const RE_UNIDAD = /\b(?:ml|g|gr|kg|l|oz|cm)\s*a\s*$/i;
+// Monto mínimo de compra: "por la compra de $60.000 o más" es una condición, no el precio de oferta.
+const RE_CONDICION_COMPRA = /\bpor\s+(?:la\s+)?compra\s+de\s*$/i;
 const RE_MARCADOR_SET = /componentes en oferta\s*:/i;
 // Formato del catálogo C12: "Set al 55% dscto.; Ccori Parfum oferta $108.500; Loción oferta $27.000" (sin la marca anterior).
 const RE_SET_SIN_MARCADOR = /^\s*set\b/i;
@@ -48,6 +50,7 @@ function diasEntre(desde, hasta) {
 //  unidad      -> precio por ml, g, kg... ("ml a $64,67")
 //  encabezado  -> importe antes de "componentes en oferta:" ("SET $49.500 c/u")
 //  componente  -> importes después de "componentes en oferta:"
+//  condicion   -> monto mínimo de compra ("por la compra de $60.000"): no es un precio, pero el verificador lo admite si se cita
 //  oferta      -> cualquier otro importe
 // Un texto que empieza por "Set" y no trae la marca "componentes en oferta:" lista solo componentes: sus importes de oferta
 // se tratan como componentes (su suma debe dar el precio de oferta del set).
@@ -63,6 +66,7 @@ function extraerImportes(texto) {
     const antes = t.slice(Math.max(0, m.index - 14), m.index);
     let tipo = 'oferta';
     if (RE_UNIDAD.test(antes)) tipo = 'unidad';
+    else if (RE_CONDICION_COMPRA.test(t.slice(Math.max(0, m.index - 30), m.index))) tipo = 'condicion';
     else if (marcador && m.index >= finMarcador) tipo = 'componente';
     else if (marcador && m.index < marcador.index) tipo = 'encabezado';
     else if (setSinMarcador) tipo = 'componente';

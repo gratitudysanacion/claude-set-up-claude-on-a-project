@@ -1,0 +1,29 @@
+{
+  "p782": {
+    "precio_oferta": 34000,
+    "precio_normal": 62000,
+    "promocion": "Oferta de lanzamiento 45% dscto.; $34.000 c/u"
+  },
+  "p783": {
+    "precio_oferta": 34000,
+    "precio_normal": 62000,
+    "promocion": "Oferta de lanzamiento 45% dscto.; $34.000 c/u"
+  },
+  "p784": {
+    "precio_oferta": 34000,
+    "precio_normal": 62000,
+    "promocion": "Oferta de lanzamiento 45% dscto.; $34.000 c/u"
+  },
+  "p782_2": {
+    "omitir": true
+  },
+  "p783_2": {
+    "omitir": true
+  },
+  "p784_2": {
+    "omitir": true
+  },
+  "fila2": {
+    "omitir": true
+  }
+}

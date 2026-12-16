@@ -306,3 +306,46 @@ test('correcciones por línea de comandos: --correcciones lee el JSON y el resum
     assert.ok(!fs.existsSync(path.join(dir, 'o2.json')));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---- Correcciones que resuelven problemas del Excel (caso real C13: tonos sin precio y fila sin código) ----
+const hojasC13 = () => {
+  const h = hojasEjemplo();
+  h.Productos.push(['Labial Dúo Shine Rojo', 782, 'Maquillaje', null, null, null, 68, null, 'Revisar: sin precio de oferta']);
+  h.Productos.push(['Labial Dúo Shine', null, 'Productos destacados', 34000, null, null, 3, 'Oferta; $34.000 c/u', 'Revisar: sin código | NUEVO']);
+  return h;
+};
+const CORR_C13 = {
+  p782: { precio_oferta: 34000, precio_normal: 62000, promocion: 'Oferta de lanzamiento 45% dscto.; $34.000 c/u' },
+};
+const filaDelSinCodigo = () => hojasC13().Productos.length; // número de fila de Excel de la última fila (encabezado = 1)
+
+test('correcciones: sin ellas, un tono sin precio y una fila sin código bloquean la conversión', () => {
+  assert.throws(() => convertir(aLibro(hojasC13()), { permitirRevisar: true }), e => e instanceof ErrorXlsx && /sin ningún precio/.test(e.message) && /código no válido/.test(e.message));
+});
+
+test('correcciones: dan precio a una fila "sin ningún precio" y omiten una fila sin código, y el resto del flujo sigue exigiendo --aprobar', () => {
+  const corr = { p782: CORR_C13.p782, [`fila${filaDelSinCodigo()}`]: { omitir: true } };
+  assert.throws(() => convertir(aLibro(hojasC13()), { correcciones: corr }), e => e instanceof ErrorXlsx && /"Revisar" sin aprobar/.test(e.message));
+  const { datos, resumen } = convertir(aLibro(hojasC13()), { correcciones: corr, aprobar: ['782'] });
+  const p = datos.productos.find(x => x.id === 'p782');
+  assert.equal(p.precio_oferta, 34000);
+  assert.equal(p.precio_normal, 62000);
+  assert.equal(p.promocion, 'Oferta de lanzamiento 45% dscto.; $34.000 c/u');
+  assert.equal(resumen.omitidos, 1);
+  assert.equal(resumen.corregidos, 1);
+  assert.ok(!datos.productos.some(x => x.nombre === 'Labial Dúo Shine'));
+  assert.equal(resumen.total, 5 + 1); // 5 del ejemplo + el tono corregido
+});
+
+test('correcciones: "filaN" solo omite filas SIN código; apuntar a una fila con código, o a una inexistente, aborta', () => {
+  const base = { p782: CORR_C13.p782 };
+  const falla = (corr, re) => assert.throws(() => convertir(aLibro(hojasC13()), { correcciones: { ...base, ...corr }, aprobar: ['782'] }), e => e instanceof ErrorXlsx && re.test(e.message));
+  falla({ fila2: { omitir: true } }, /fila2.*tiene código/i);          // la fila 2 del ejemplo es un producto con código
+  falla({ fila99: { omitir: true } }, /fila99.*no existe/i);
+  falla({ [`fila${filaDelSinCodigo()}`]: { precio_oferta: 1 } }, /solo admite \{ "omitir": true \}/);
+});
+
+test('correcciones: una fila "sin ningún precio" sigue bloqueando si la corrección no le da precio', () => {
+  assert.throws(() => convertir(aLibro(hojasC13()), { correcciones: { p782: { promocion: 'x' }, [`fila${filaDelSinCodigo()}`]: { omitir: true } }, permitirRevisar: true }),
+    e => e instanceof ErrorXlsx && /sin ningún precio/.test(e.message));
+});
